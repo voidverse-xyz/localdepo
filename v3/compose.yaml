@@ -1,0 +1,21 @@
+name: localdepo-v3
+services:
+  app:
+    image: localdepo-v3:local
+    build:
+      context: .
+      dockerfile: Containerfile
+    network_mode: host
+    environment:
+      PORT: ${PORT:-3003}
+      BIND_ADDR: ${BIND_ADDR:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      SESSION_SECRET: ${SESSION_SECRET:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      SCAN_CIDR: ${SCAN_CIDR:-}
+    volumes:
+      - ${LOCALDEPO_DATA:-dashboard}:/data
+    restart: unless-stopped
+    stop_grace_period: 12s
+volumes:
+  dashboard:

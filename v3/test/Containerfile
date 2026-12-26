@@ -1,0 +1,6 @@
+FROM mcr.microsoft.com/playwright:v1.66.0-noble
+WORKDIR /check
+RUN npm install --ignore-scripts --no-fund --no-audit playwright@1.66.0
+COPY --chown=pwuser:pwuser browser.mjs ./
+USER pwuser
+ENTRYPOINT ["node", "browser.mjs"]
