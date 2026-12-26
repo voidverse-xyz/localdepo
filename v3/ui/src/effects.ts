@@ -1,4 +1,5 @@
 import type { Background } from './types';
+import { FrameBudget, surfaceSize } from './frameBudget';
 import { snowfall } from './snow';
 import { starfield } from './starfield';
 
@@ -51,15 +52,28 @@ export function animate(canvas: HTMLCanvasElement, type: Exclude<Background['eff
     time: 0, delta: 0, density: 0.6, speed: 1, wind: 0, trails: 1, nebula: 0.85,
   };
   let scene: Scene | undefined;
+  let budget = new FrameBudget();
+  let pendingResize: number | undefined;
   let last = 0;
   let frame = 0;
   let width = 0;
   let height = 0;
   let speed = 1;
 
+  const sizeCanvas = () => {
+    const target = surfaceSize(width, height, devicePixelRatio, budget.quality);
+    if (canvas.width !== target.width) canvas.width = target.width;
+    if (canvas.height !== target.height) canvas.height = target.height;
+    ctx.setTransform(target.width / width, 0, 0, target.height / height, 0, 0);
+  };
+
   const draw = (now: number) => {
+    frame = 0;
     if (document.hidden || !scene) return;
-    state.delta = last ? Math.min(0.05, (now - last) / 1000) : 0;
+    const ms = last ? Math.max(0, now - last) : 0;
+    if (budget.sample(ms)) sizeCanvas();
+    // Follow real time across missed frames, but bound jumps after long stalls.
+    state.delta = Math.min(ms, 200) / 1000;
     state.speed = reduced.matches ? 0 : speed;
     state.time += state.delta * state.speed;
     last = now;
@@ -74,16 +88,29 @@ export function animate(canvas: HTMLCanvasElement, type: Exclude<Background['eff
     draw(performance.now());
   };
 
-  const resize = new ResizeObserver(() => {
-    width = canvas.clientWidth;
-    height = canvas.clientHeight;
-    if (!width || !height) return;
-    const ratio = Math.min(devicePixelRatio, 2);
-    canvas.width = Math.round(width * ratio);
-    canvas.height = Math.round(height * ratio);
-    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    scene = scenes[type](width, height);
+  const rebuild = () => {
+    const nextWidth = canvas.clientWidth;
+    const nextHeight = canvas.clientHeight;
+    if (!nextWidth || !nextHeight) {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      last = 0;
+      return;
+    }
+    if (nextWidth !== width || nextHeight !== height) {
+      width = nextWidth;
+      height = nextHeight;
+      budget = new FrameBudget();
+      scene = scenes[type](width, height);
+    }
+    sizeCanvas();
     resume();
+  };
+
+  const resize = new ResizeObserver(() => {
+    clearTimeout(pendingResize);
+    if (!scene || !canvas.clientWidth || !canvas.clientHeight) rebuild();
+    else pendingResize = window.setTimeout(rebuild, 120);
   });
   resize.observe(canvas);
   document.addEventListener('visibilitychange', resume);
@@ -96,9 +123,10 @@ export function animate(canvas: HTMLCanvasElement, type: Exclude<Background['eff
       state.trails = Math.min(3, Math.max(0, options.trails ?? 1));
       state.nebula = Math.min(1, Math.max(0, options.nebula ?? 0.85));
       speed = Math.min(3, Math.max(0, options.speed ?? 1));
-      resume();
+      if (!frame || speed === 0) resume();
     },
     stop() {
+      clearTimeout(pendingResize);
       resize.disconnect();
       cancelAnimationFrame(frame);
       document.removeEventListener('visibilitychange', resume);

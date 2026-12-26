@@ -1,18 +1,50 @@
-// Cache the distant sky separately from the fast-moving foreground. The
-// low-resolution gas layer stays soft while the star dust is drawn at 1:1.
+// Pre-blend the two distant layers at the foreground canvas resolution. A
+// frame then needs a single unscaled draw, even on a high-density display.
 export function distantSky(width: number, height: number) {
-  const dust = document.createElement('canvas');
-  dust.width = Math.ceil(width * 1.12);
-  dust.height = Math.ceil(height * 1.12);
-  const ctx = dust.getContext('2d')!;
+  const clouds = nebula(width, height);
+  const layer = document.createElement('canvas');
+  const brush = layer.getContext('2d')!;
   const count = Math.min(7500, Math.ceil(width * height / 390));
-  for (let i = 0; i < count; i++) {
-    const size = 0.4 + Math.random() ** 4 * 1.1;
-    ctx.globalAlpha = 0.16 + Math.random() ** 2 * 0.69;
-    ctx.fillStyle = i % 6 ? '#cbddff' : '#ffe1cb';
-    ctx.fillRect(Math.random() * dust.width, Math.random() * dust.height, size, size);
+  const dust = Array.from({ length: count }, () => ({
+    x: Math.random(), y: Math.random(), size: 0.4 + Math.random() ** 4 * 1.1,
+    opacity: 0.16 + Math.random() ** 2 * 0.69,
+  }));
+  let brightness = -1;
+  let density = -1;
+
+  function paint(w: number, h: number) {
+    if (layer.width !== w) layer.width = w;
+    if (layer.height !== h) layer.height = h;
+    brush.clearRect(0, 0, w, h);
+    if (brightness > 0) {
+      brush.globalAlpha = brightness;
+      brush.drawImage(clouds, 0, 0, layer.width, layer.height);
+    }
+    const ratio = w / (width * 1.06);
+    for (let i = 0; i < count; i++) {
+      const star = dust[i];
+      const size = star.size * ratio;
+      brush.globalAlpha = star.opacity * (0.19 + density * 0.61);
+      brush.fillStyle = i % 6 ? '#cbddff' : '#ffe1cb';
+      brush.fillRect(star.x * layer.width, star.y * layer.height, size, size);
+    }
   }
-  return { dust, clouds: nebula(width, height) };
+
+  return (ctx: CanvasRenderingContext2D, nebulaLevel: number, dustLevel: number, dx: number, dy: number) => {
+    const { width: w, height: h } = ctx.canvas;
+    const layerWidth = Math.ceil(w * 1.06);
+    const layerHeight = Math.ceil(h * 1.06);
+    if (brightness !== nebulaLevel || density !== dustLevel ||
+        layer.width !== layerWidth || layer.height !== layerHeight) {
+      brightness = nebulaLevel;
+      density = dustLevel;
+      paint(layerWidth, layerHeight);
+    }
+    ctx.save();
+    ctx.resetTransform();
+    ctx.drawImage(layer, Math.round(w * (-0.03 + 0.017 * dx)), Math.round(h * (-0.03 + 0.015 * dy)));
+    ctx.restore();
+  };
 }
 
 function nebula(width: number, height: number) {

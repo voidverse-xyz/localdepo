@@ -72,7 +72,7 @@ async function run(engine) {
       }, check);
     };
 
-    const checkAnimation = async (effect) => {
+    const checkAnimation = async (effect, expectedMotion = true) => {
       const canvas = page.locator('canvas.' + effect);
       await canvas.waitFor();
       const moving = await canvas.evaluate(async (node) => {
@@ -83,7 +83,7 @@ async function run(engine) {
         for (let i = 0; i < 5; i++) await frame();
         return node.toDataURL() !== initial;
       });
-      assert.ok(moving, effect + ' should animate');
+      assert.equal(moving, expectedMotion, effect + ' motion state');
     };
 
     if (mode === 'invalid') {
@@ -207,15 +207,16 @@ async function run(engine) {
       await page.getByLabel('Nebula brightness').press('ArrowLeft');
       await checkAnimation('starfield');
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      const paused = await page.locator('canvas.starfield').evaluate(async (node) => {
-        const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
-        await frame();
-        await frame();
-        const first = node.toDataURL();
-        for (let i = 0; i < 4; i++) await frame();
-        return first === node.toDataURL();
-      });
-      assert.equal(paused, true);
+      await checkAnimation('starfield', false);
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await page.locator('select[name=effect]').selectOption('rain');
+      await checkAnimation('rain');
+      await page.getByLabel('Speed').press('Home');
+      await checkAnimation('rain', false);
+      await page.getByLabel('Speed').press('End');
+      await checkAnimation('rain');
+      await page.locator('select[name=effect]').selectOption('starfield');
+      await checkAnimation('starfield');
       await page.goBack();
       await cleanHome();
       await fromMenu('Sign out');
@@ -367,6 +368,17 @@ async function run(engine) {
       const { config } = await (await page.request.get(base + '/api/dashboard')).json();
       assert.equal(config.background.color.value, '#254450');
       assert.equal(config.background.effect.type, 'snow');
+      await checkAnimation('snow');
+      await page.setViewportSize({ width: 1920, height: 1080 });
+      await page.waitForFunction(() => {
+        const canvas = document.querySelector('canvas.snow');
+        return canvas.clientWidth === 1920 && canvas.width > canvas.height && canvas.width * canvas.height <= 1_442_000;
+      });
+      await page.setViewportSize(viewport);
+      await page.waitForFunction(() => {
+        const canvas = document.querySelector('canvas.snow');
+        return canvas.clientWidth === 390 && canvas.width < canvas.height;
+      });
       await checkAnimation('snow');
       assert.equal(config.background.image.enabled, true);
       assert.deepEqual(await (await page.request.get(base + config.background.image.path)).body(), pixel);

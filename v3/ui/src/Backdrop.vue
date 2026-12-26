@@ -20,12 +20,16 @@ const image = computed(() => {
     backgroundImage: 'url("' + source + '")',
     backgroundSize: fit === 'cover' || fit === 'contain' ? fit : 'auto',
     backgroundRepeat: fit === 'tile' ? 'repeat' : 'no-repeat',
-    filter: 'blur(' + blur + 'px)',
+    filter: blur > 0 ? 'blur(' + blur + 'px)' : undefined,
   };
 });
 const scrim = computed(() => {
   const { enabled, dim, blur } = props.settings.overlay;
-  return enabled ? { backgroundColor: 'rgba(0, 0, 0, ' + dim + ')', backdropFilter: 'blur(' + blur + 'px)' } : {};
+  if (!enabled) return {};
+  return {
+    backgroundColor: 'rgba(0, 0, 0, ' + dim + ')',
+    backdropFilter: blur > 0 ? 'blur(' + blur + 'px)' : undefined,
+  };
 });
 
 const activeEffect = computed(() => props.settings.effect.enabled ? props.settings.effect.type : 'none');
@@ -44,12 +48,18 @@ watch([surface, activeEffect], ([canvas, type], _, cleanup) => {
 
 <template>
   <div class="backdrop" :class="{ preview }" :style="{ backgroundColor: color }" aria-hidden="true">
-    <div :style="image"></div>
+    <div :style="image" :class="{ frost: activeEffect === 'snow' }"></div>
     <canvas v-if="activeEffect !== 'none'" ref="surface" :class="activeEffect"></canvas>
     <div :style="scrim"></div>
   </div>
 </template>
 
 <style scoped>
-.snow { background: linear-gradient(#aac9eb1c, transparent 65%); }
+.backdrop > canvas { transform: translateZ(0); }
+.frost::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#aac9eb1c, transparent 65%);
+}
 </style>

@@ -92,12 +92,7 @@ export function starfield(width: number, height: number): Scene {
     const cx = width * (0.5 + 0.04 * driftX);
     const cy = height * (0.5 + 0.032 * driftY);
 
-    ctx.globalAlpha = nebula;
-    ctx.drawImage(sky.clouds, width * (-0.06 + 0.012 * driftX), height * (-0.06 + 0.01 * driftY),
-      width * 1.12, height * 1.12);
-    ctx.globalAlpha = 0.19 + density * 0.61;
-    ctx.drawImage(sky.dust, width * (-0.06 + 0.022 * driftX), height * (-0.06 + 0.019 * driftY));
-
+    sky(ctx, nebula, density, driftX, driftY);
     const visible = Math.round(stars.length * (0.12 + density * 0.88));
     for (let i = 0; i < visible; i++) {
       const star = stars[i];
